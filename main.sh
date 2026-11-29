@@ -31,5 +31,6 @@ do
 			echo "Not a valid option"
 			;;
 	esac
+	echo ""
 	REPLY=
 done

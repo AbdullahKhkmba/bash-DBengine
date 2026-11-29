@@ -29,7 +29,7 @@ then
 					$base/features/update_in_table.sh
 					;;
 				"Delete from table")
-					# TODO
+					$base/features/delete_from_table.sh
 					;;
 				"Drop table")
 					# TODO
@@ -45,6 +45,7 @@ then
 					echo "Not a valid option"
 					;;
 			esac
+			echo ""
 			REPLY=
 		done
 	fi
