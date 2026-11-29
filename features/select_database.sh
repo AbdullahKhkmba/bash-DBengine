@@ -14,7 +14,7 @@ then
 		echo "Database was select successfully"
 		
 		PS3="DB menu> "
-		select option in "Show current database" "Create table" "Drop table" "Insert into table" "exit"
+		select option in "Show current database" "Create table" "Drop table" "Insert into table" "Update in table" "Delete from table" "exit"
 		do	
 			case $option in
 				"Create table")
@@ -25,6 +25,12 @@ then
 				"Insert into table")
 					$base/features/insert_into_table.sh
 					;;	
+				"Update in table")
+					$base/features/update_in_table.sh
+					;;
+				"Delete from table")
+					# TODO
+					;;
 				"Drop table")
 					# TODO
 					;;
