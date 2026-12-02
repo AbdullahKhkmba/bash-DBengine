@@ -1,0 +1,3 @@
+student_nbame::CHAR:NOT_NULL::
+grade::CHAR:NOT_NULL::
+stud_id:PRIMARY_KEY:INT:NOT_NULL::
