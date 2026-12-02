@@ -15,7 +15,7 @@ then
 		if [[ $query_type = "prompting" ]]
 		then 
 			PS3="DB menu> "
-			select option in "Show current database" "Create table" "Drop table" "Insert into table" "Update in table" "Delete from table" "exit"
+			select option in "Show current database" "Create table" "Drop table" "Insert into table" "Update in table" "Delete from table" "Select records" "exit"
 			do	
 				case $option in
 					"Create table")
@@ -37,6 +37,10 @@ then
 						;;			
 					"Show current database")
 						echo $dbname
+						;;
+					"Select records")
+						source $base/features/select_record.sh
+					select_record
 						;;
 					"exit")
 						break
