@@ -1,4 +1,6 @@
 #!/bin/bash
+export dbs_path="$HOME/bash-DBengine/databases"
+export base="$HOME/bash-DBengine"
 
 while true; do
 
@@ -12,7 +14,7 @@ while true; do
     echo "0. Exit"
     echo "================================="
 
-    read -rp "Choose an option: " choice
+    read -erp "Choose an option: " choice
 
     case $choice in
 
@@ -21,7 +23,7 @@ while true; do
             ;;
 
         2)
-            bash ./branches/sql.sh # to be created
+            bash ./branches/sql.sh 
             ;;
 
         0)
@@ -34,5 +36,5 @@ while true; do
             sleep 1
             ;;
     esac
-
+done
 
