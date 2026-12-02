@@ -1,34 +1,38 @@
-#! /usr/bin/bash
-shopt -s extglob
+#!/bin/bash
 
-export dbs_path="$HOME/bash-DBengine/databases"
-export base="$HOME/bash-DBengine"
+while true; do
 
-PS3="Main menu> "
-select option in "Create database" "Select database" "Drop database" "Show databases" "exit"
-do	
-	case $option in
-		
-		"Create database")
-			$base/features/create_database.sh
-			;;
-			
-		"Drop database")
-			$base/features/drop_database.sh
-			;;
-			
-		"Select database")
-			$base/features/select_database.sh
-			REPLY=
-			;;
-		"Show databases")
-			ls -1 $dbs_path
-			;;
-		"exit")
-			break
-			;;
-		*)
-			echo "Not a valid option"
-			;;
-	esac
+    clear
+
+    echo "================================="
+    echo "       Bash DBMS Project"
+    echo "================================="
+    echo "1. Prompting and Selection"
+    echo "2. Writing SQL"
+    echo "0. Exit"
+    echo "================================="
+
+    read -rp "Choose an option: " choice
+
+    case $choice in
+
+        1)
+            bash ./branches/prompting.sh
+            ;;
+
+        2)
+            bash ./branches/sql.sh # to be created
+            ;;
+
+        0)
+            echo "Exiting the program..."
+            exit 0
+            ;;
+
+        *)
+            echo "Invalid option."
+            sleep 1
+            ;;
+    esac
+
 done
