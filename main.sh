@@ -1,3 +1,4 @@
+
 #!/bin/bash
 export dbs_path="$HOME/bash-DBengine/databases"
 export base="$HOME/bash-DBengine"
