@@ -14,7 +14,7 @@ then
 		echo "Database was select successfully"
 		
 		PS3="DB menu> "
-		select option in "Show current database" "Create table" "Drop table" "Insert into table" "Update in table" "Delete from table" "exit"
+		select option in "Show current database" "Create table" "Drop table" "Insert into table" "Update in table" "Delete from table" "exit" "select records"
 		do	
 			case $option in
 				"Create table")
@@ -37,6 +37,10 @@ then
 									
 				"Show current database")
 					echo $dbname
+					;;
+				"select records")
+					source $base/features/select_record.sh
+					select_record
 					;;
 				"exit")
 					break

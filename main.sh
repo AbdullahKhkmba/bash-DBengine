@@ -1,3 +1,4 @@
+
 #!/bin/bash
 
 while true; do
@@ -21,7 +22,7 @@ while true; do
             ;;
 
         2)
-            bash ./branches/sql.sh # to be created
+            bash ./branches/sql.sh
             ;;
 
         0)
@@ -35,4 +36,5 @@ while true; do
             ;;
     esac
 
+done
 
