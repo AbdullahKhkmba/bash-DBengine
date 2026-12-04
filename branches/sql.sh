@@ -61,6 +61,10 @@ do
 				echo "Syntax error"
 			fi
 		;;
+		"select")
+			source $base/sql_features/sql_select.sh
+			execute_select_query
+		;;
 		*)
 			echo "Syntax error"
 		;;
