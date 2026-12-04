@@ -1,4 +1,5 @@
 #! /usr/bin/bash
+export db_path
 
 while true 
 do
@@ -22,43 +23,46 @@ do
 	    fi
 	done
 	
-	command=${command^^}
+	command=${command,,}
 	command=$(echo "$command" | cut -d ';' -f1)
 	
 	read -ra words <<< "$command"
 
 	case ${words[0]} in
-		"CREATE")
+		"create")
 			case ${words[1]} in
-				"DATABASE")
+				"database")
 					$base/features/create_database.sh ${words[2]}
 				;;
-				"TABLE")
-					#TODO
+				"table")
+				# create table employees(emp_id int primary_key)    ;
+
+					source $base/features/parsers.sh
+					create_table_parser "$command"
 				;;
 				*)
-					echo "Inlvalid command"
+					echo "Syntax error"
 				;;
 			esac
 		;;
-		"DROP")
+		"drop")
 			$base/features/drop_database.sh ${words[2]}
 		;;
-		"USE")
+		"use")
 			# source this script because we will need this when 
 			# creating the tables
 			source $base/features/use_database.sh ${words[1]} "sql"
 		;;
-		"SHOW")
-			if [[ ${words[1]} = "DATABASES" ]]
+		"show")
+			if [[ ${words[1]} = "databases" ]]
 			then
 				ls -1 $dbs_path
 			else
-				echo "Invalid command"
+				echo "Syntax error"
 			fi
 		;;
 		*)
-			echo "Invalid command"
+			echo "Syntax error"
 		;;
 	esac
 done

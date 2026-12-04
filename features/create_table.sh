@@ -152,8 +152,8 @@ create_table() {
             
             
 	    # convert data_type to uppercase
-	    data_type=${data_type^^}
-            if [[ $data_type != "CHAR" && $data_type != "INT" ]]; then
+	    data_type=${data_type,,}
+            if [[ $data_type != "char" && $data_type != "int" ]]; then
                 echo "Error: Invalid datatype."
             else
                 break
@@ -171,12 +171,12 @@ create_table() {
 
             case "${nullability,,}" in
                 yes|y)
-                    nullability="NULL"
+                    nullability="null"
                     break
                     ;;
 
                 no|n)
-                    nullability="NOT_NULL"
+                    nullability="not_null"
                     break
                     ;;
 
@@ -252,8 +252,8 @@ create_table() {
 
                             pk_found=true
 
-                            col_constraints[$i]="PRIMARY_KEY"
-                            col_nullability[$i]="NOT_NULL"
+                            col_constraints[$i]="primary_key"
+                            col_nullability[$i]="not_null"
 
                             break
                         fi

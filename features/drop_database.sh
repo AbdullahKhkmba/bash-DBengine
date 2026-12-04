@@ -1,4 +1,4 @@
-dbname=${1^^}
+dbname=${1,,}
 db_path=$dbs_path/$dbname
 
 if [[ -d $db_path && $dbname != */* ]]    # check that DBname is not reaching inside any database

@@ -1,6 +1,7 @@
 
 #!/bin/bash
 export dbs_path="$HOME/bash-DBengine/databases"
+export db_path
 export base="$HOME/bash-DBengine"
 
 while true; do

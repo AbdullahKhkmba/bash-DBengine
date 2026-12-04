@@ -1,0 +1,2 @@
+dept_id:-:int:null::
+dept_name:primary_key:char:null::

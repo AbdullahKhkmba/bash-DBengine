@@ -1,4 +1,4 @@
-dbname=${1^^}
+dbname=${1,,}
 query_type=${2,,}
 export db_path=$dbs_path/$dbname
 
@@ -41,7 +41,7 @@ then
 					"Select records")
 						source $base/features/select_record.sh
 					select_record
-						;;
+						u;;
 					"exit")
 						break
 						;;
@@ -54,6 +54,7 @@ then
 			done
 		else
 			cd $dbs_path/${dbname}
+			db_path="$dbs_path/${dbname}"
 		fi
 	fi
 else 
