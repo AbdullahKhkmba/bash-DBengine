@@ -2,17 +2,21 @@
 export db_path
 shopt -s extglob
 
-# NEW: make sure $base is set (only used if your launcher hasn't already exported it).
+# make sure $base is set (only used if your launcher hasn't already exported it).
 # Assumes this script sits in the project root, next to features/ and sql_features/.
 base=${base:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}
 
-# NEW: load the select feature once, at startup, instead of on every query
-if [[ -f "$base/sql_features/sql_select.sh" ]]
-then
-	source "$base/sql_features/sql_select.sh"
-else
-	echo "Warning: $base/sql_features/sql_select.sh not found, SELECT is disabled."
-fi
+# load the select and update features once, at startup, instead of on every query
+# CHANGED: loop over both feature files (update is new)
+for feature in sql_select sql_update
+do
+	if [[ -f "$base/sql_features/$feature.sh" ]]
+	then
+		source "$base/sql_features/$feature.sh"
+	else
+		echo "Warning: $base/sql_features/$feature.sh not found, ${feature#sql_} is disabled."
+	fi
+done
 
 while true 
 do
@@ -81,7 +85,6 @@ do
 					ls -1 $dbs_path
 				;;
 				"tables")
-					# CHANGED: `then` moved onto the same line as `if`
 					if [[ -z "$db_path" || ! -d "$db_path" ]]; then
    						 echo "No database is selected or database does not exist."
 					else
@@ -97,8 +100,6 @@ do
 			esac
 		;;
 		"select")
-			# CHANGED: the file is already sourced at the top; just check
-			# the function exists and call it. It reads the global $command.
 			if declare -F execute_select_query > /dev/null
 			then
 				execute_select_query
@@ -110,8 +111,17 @@ do
 			source $base/sql_features/parsers.sh
 			insert_parser "$command"
 		;;
+		"update")
+			# NEW: same pattern as select; the function reads the global $command
+			if declare -F execute_update_query > /dev/null
+			then
+				execute_update_query
+			else
+				echo "UPDATE is not available."
+			fi
+		;;
 		"")
-			# NEW: ignore an empty statement like ";" instead of printing an error
+			# ignore an empty statement like ";"
 		;;
 		*)
 			echo "Syntax error"
