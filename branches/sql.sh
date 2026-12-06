@@ -6,9 +6,9 @@ shopt -s extglob
 # Assumes this script sits in the project root, next to features/ and sql_features/.
 base=${base:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}
 
-# load the select and update features once, at startup, instead of on every query
-# CHANGED: loop over both feature files (update is new)
-for feature in sql_select sql_update
+# load the select, update and delete features once, at startup, instead of on every query
+# CHANGED: delete is new in this loop
+for feature in sql_select sql_update sql_delete
 do
 	if [[ -f "$base/sql_features/$feature.sh" ]]
 	then
@@ -118,6 +118,15 @@ do
 				execute_update_query
 			else
 				echo "UPDATE is not available."
+			fi
+		;;
+		"delete")
+			# NEW: same pattern as select/update; the function reads the global $command
+			if declare -F execute_delete_query > /dev/null
+			then
+				execute_delete_query
+			else
+				echo "DELETE is not available."
 			fi
 		;;
 		"")
