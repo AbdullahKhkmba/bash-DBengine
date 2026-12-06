@@ -1,522 +1,219 @@
+#!/usr/bin/bash
 
-#!/bin/bash
 
-execute_select_query() {
 
-    # ==========================================
-    # 1. Validate selected database
-    # ==========================================
+DELIM=":"
 
-    if [[ -z "$db_path" || ! -d "$db_path" ]]; then
-        echo "Error: No database is selected or database does not exist."
-        return 1
-    fi
-
-    # ==========================================
-    # 2. Get SQL query
-    # ==========================================
-
-    local query
-
-    read -rp "SQL> " query
-
-    # Check mandatory semicolon
-
-    if [[ ! "$query" =~ \;[[:space:]]*$ ]]; then
-        echo "Error: SQL query must end with a semicolon (;)."
-        return 1
-    fi
-
-    # Remove the final semicolon
-
-    query="${query%;}"
-
-    # ==========================================
-    # 3. Parse SELECT and FROM
-    # ==========================================
-
-    local selected_columns
-    local table_name
-    local remaining_query
-
-    if [[ ! "$query" =~ ^[[:space:]]*[Ss][Ee][Ll][Ee][Cc][Tt][[:space:]]+(.+)[[:space:]]+[Ff][Rr][Oo][Mm][[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*)(.*)$ ]]; then
-        echo "Error: Invalid SELECT query structure."
-        return 1
-    fi
-
-    selected_columns="${BASH_REMATCH[1]}"
-    table_name="${BASH_REMATCH[2]}"
-    remaining_query="${BASH_REMATCH[3]}"
-
-    # Trim selected columns
-
-    selected_columns="${selected_columns#"${selected_columns%%[![:space:]]*}"}"
-    selected_columns="${selected_columns%"${selected_columns##*[![:space:]]}"}"
-
-    # ==========================================
-    # 4. Validate table
-    # ==========================================
-
-    local data_file="$db_path/$table_name"
-    local metadata_file="$db_path/${table_name}_metadata"
-
-    if [[ ! -f "$data_file" || ! -f "$metadata_file" ]]; then
-        echo "Error: Table '$table_name' does not exist."
-        return 1
-    fi
-
-    # ==========================================
-    # 5. Read table metadata
-    # ==========================================
-
-    local -a col_names=()
-    local -a col_constraints=()
-    local -a col_types=()
-    local -a col_nullability=()
-
-    local col_name
-    local constraint
-    local data_type
-    local nullability
-
-    while IFS=: read -r col_name constraint data_type nullability _; do
-
-        [[ -z "$col_name" ]] && continue
-
-        col_names+=("$col_name")
-        col_constraints+=("$constraint")
-        col_types+=("$data_type")
-        col_nullability+=("$nullability")
-
-    done < "$metadata_file"
-
-    if [[ ${#col_names[@]} -eq 0 ]]; then
-        echo "Error: No columns found in table metadata."
-        return 1
-    fi
-
-    # ==========================================
-    # 6. Parse WHERE and ORDER BY
-    # ==========================================
-
-    local where_condition=""
-    local order_clause=""
-    local where_column=""
-    local where_operator=""
-    local where_value=""
-    local remaining_clause=""
-    local condition_column=""
-    local condition_value=""
-    local where_index=-1
-
-    # Remove leading spaces from remaining query
-
-    remaining_query="${remaining_query#"${remaining_query%%[![:space:]]*}"}"
-
-    if [[ -n "$remaining_query" ]]; then
-
-        # Check for WHERE clause
-
-        if [[ "$remaining_query" =~ ^[Ww][Hh][Ee][Rr][Ee][[:space:]]+(.+)$ ]]; then
-
-            remaining_clause="${BASH_REMATCH[1]}"
-
-            # Separate WHERE condition from ORDER BY if present
-
-            if [[ "$remaining_clause" =~ ^(.+)[[:space:]]+[Oo][Rr][Dd][Ee][Rr][[:space:]]+[Bb][Yy][[:space:]]+(.+)$ ]]; then
-
-                where_condition="${BASH_REMATCH[1]}"
-                order_clause="${BASH_REMATCH[2]}"
-
-            else
-
-                where_condition="$remaining_clause"
-
-            fi
-
-        # Check for ORDER BY without WHERE
-
-        elif [[ "$remaining_query" =~ ^[Oo][Rr][Dd][Ee][Rr][[:space:]]+[Bb][Yy][[:space:]]+(.+)$ ]]; then
-
-            order_clause="${BASH_REMATCH[1]}"
-
-        else
-
-            echo "Error: Invalid WHERE or ORDER BY clause."
-            return 1
-
-        fi
-
-    fi
-
-    # ==========================================
-    # 7. Validate WHERE condition
-    # ==========================================
-
-    if [[ -n "$where_condition" ]]; then
-
-        if [[ ! "$where_condition" =~ ^[[:space:]]*([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*(\>=|\<=|!=|<>|=|>|<)[[:space:]]*(.+)[[:space:]]*$ ]]; then
-
-            echo "Error: Invalid WHERE condition."
-            echo "Supported operators: =, !=, <>, >, <, >=, <="
-            return 1
-
-        fi
-
-        where_column="${BASH_REMATCH[1]}"
-        where_operator="${BASH_REMATCH[2]}"
-        where_value="${BASH_REMATCH[3]}"
-
-        # Remove surrounding spaces
-
-        where_value="${where_value#"${where_value%%[![:space:]]*}"}"
-        where_value="${where_value%"${where_value##*[![:space:]]}"}"
-
-        # Remove surrounding quotes from string values
-
-        if [[ "$where_value" =~ ^\'(.*)\'$ ]]; then
-            where_value="${BASH_REMATCH[1]}"
-        elif [[ "$where_value" =~ ^\"(.*)\"$ ]]; then
-            where_value="${BASH_REMATCH[1]}"
-        fi
-
-        # Find WHERE column index
-
-        for i in "${!col_names[@]}"; do
-
-            if [[ "${col_names[$i]}" == "$where_column" ]]; then
-                where_index=$i
-                break
-            fi
-
-        done
-
-        if [[ "$where_index" -eq -1 ]]; then
-            echo "Error: WHERE column '$where_column' does not exist."
-            return 1
-        fi
-
-        # Validate numeric values for INT columns
-
-        if [[ "${col_types[$where_index]}" == "INT" ]]; then
-
-            if [[ ! "$where_value" =~ ^-?[0-9]+$ ]]; then
-                echo "Error: Column '$where_column' requires an integer value."
-                return 1
-            fi
-
-        fi
-
-    fi
-
-    # ==========================================
-    # 8. Validate SELECT columns
-    # ==========================================
-
-    local -a selected_indexes=()
-    local -a requested_columns=()
-
-    local requested_column
-    local column_found
-    local column_index
-
-    if [[ "$selected_columns" == "*" ]]; then
-
-        for i in "${!col_names[@]}"; do
-            selected_indexes+=("$i")
-            requested_columns+=("${col_names[$i]}")
-        done
-
-    else
-
-        IFS=',' read -r -a requested_list <<< "$selected_columns"
-
-        for requested_column in "${requested_list[@]}"; do
-
-            # Trim spaces
-
-            requested_column="${requested_column#"${requested_column%%[![:space:]]*}"}"
-            requested_column="${requested_column%"${requested_column##*[![:space:]]}"}"
-
-            if [[ -z "$requested_column" ]]; then
-                echo "Error: Invalid column list."
-                return 1
-            fi
-
-            column_found=false
-            column_index=-1
-
-            for i in "${!col_names[@]}"; do
-
-                if [[ "${col_names[$i]}" == "$requested_column" ]]; then
-                    column_found=true
-                    column_index=$i
-                    break
-                fi
-
-            done
-
-            if [[ "$column_found" == false ]]; then
-                echo "Error: Column '$requested_column' does not exist."
-                return 1
-            fi
-
-            # Prevent duplicate selected columns
-
-            for i in "${selected_indexes[@]}"; do
-
-                if [[ "$i" -eq "$column_index" ]]; then
-                    echo "Error: Duplicate column '$requested_column'."
-                    return 1
-                fi
-
-            done
-
-            selected_indexes+=("$column_index")
-            requested_columns+=("$requested_column")
-
-        done
-
-    fi
-
-    # ==========================================
-    # 9. Validate ORDER BY columns
-    # ==========================================
-
-    local -a order_indexes=()
-    local -a order_directions=()
-
-    local order_item
-    local order_column
-    local order_direction
-    local order_found
-
-    if [[ -n "$order_clause" ]]; then
-
-        IFS=',' read -r -a order_list <<< "$order_clause"
-
-        for order_item in "${order_list[@]}"; do
-
-            order_item="${order_item#"${order_item%%[![:space:]]*}"}"
-            order_item="${order_item%"${order_item##*[![:space:]]}"}"
-
-            if [[ ! "$order_item" =~ ^([a-zA-Z_][a-zA-Z0-9_]*)([[:space:]]+([Aa][Ss][Cc]|[Dd][Ee][Ss][Cc]))?$ ]]; then
-                echo "Error: Invalid ORDER BY expression '$order_item'."
-                return 1
-            fi
-
-            order_column="${BASH_REMATCH[1]}"
-            order_direction="${BASH_REMATCH[3]}"
-
-            if [[ "${order_direction^^}" == "DESC" ]]; then
-                order_direction="DESC"
-            else
-                order_direction="ASC"
-            fi
-
-            order_found=false
-
-            for i in "${!col_names[@]}"; do
-
-                if [[ "${col_names[$i]}" == "$order_column" ]]; then
-
-                    order_indexes+=("$i")
-                    order_directions+=("$order_direction")
-
-                    order_found=true
-                    break
-
-                fi
-
-            done
-
-            if [[ "$order_found" == false ]]; then
-                echo "Error: ORDER BY column '$order_column' does not exist."
-                return 1
-            fi
-
-        done
-
-    fi
-
-    # ==========================================
-    # 10. Filter records using WHERE
-    # ==========================================
-
-    local temp_file
-
-    temp_file=$(mktemp) || {
-        echo "Error: Could not create temporary file."
-        return 1
-    }
-
-    local record
-    local field_value
-    local matches=false
-    local left_number
-    local right_number
-
-    while IFS= read -r record || [[ -n "$record" ]]; do
-
-        [[ -z "$record" ]] && continue
-
-        local -a fields=()
-
-        IFS=: read -r -a fields <<< "${record}__SQL_END__"
-
-        fields[$((${#fields[@]} - 1))]="${fields[$((${#fields[@]} - 1))]%__SQL_END__}"
-
-        # No WHERE condition: include every record
-
-        if [[ -z "$where_condition" ]]; then
-
-            echo "$record" >> "$temp_file"
-            continue
-
-        fi
-
-        field_value="${fields[$where_index]}"
-        matches=false
-
-        # Compare integer values numerically
-
-        if [[ "${col_types[$where_index]}" == "INT" ]]; then
-
-            if [[ ! "$field_value" =~ ^-?[0-9]+$ ]]; then
-                continue
-            fi
-
-            left_number=$field_value
-            right_number=$where_value
-
-            case "$where_operator" in
-                "=")
-                    (( left_number == right_number )) && matches=true
-                    ;;
-                "!="|"<>" )
-                    (( left_number != right_number )) && matches=true
-                    ;;
-                ">")
-                    (( left_number > right_number )) && matches=true
-                    ;;
-                "<")
-                    (( left_number < right_number )) && matches=true
-                    ;;
-                ">=")
-                    (( left_number >= right_number )) && matches=true
-                    ;;
-                "<=")
-                    (( left_number <= right_number )) && matches=true
-                    ;;
-            esac
-
-        # Compare other values as strings
-
-        else
-
-            case "$where_operator" in
-                "=")
-                    [[ "$field_value" == "$where_value" ]] && matches=true
-                    ;;
-                "!="|"<>" )
-                    [[ "$field_value" != "$where_value" ]] && matches=true
-                    ;;
-                ">")
-                    [[ "$field_value" > "$where_value" ]] && matches=true
-                    ;;
-                "<")
-                    [[ "$field_value" < "$where_value" ]] && matches=true
-                    ;;
-                ">=")
-                    [[ "$field_value" == "$where_value" || "$field_value" > "$where_value" ]] && matches=true
-                    ;;
-                "<=")
-                    [[ "$field_value" == "$where_value" || "$field_value" < "$where_value" ]] && matches=true
-                    ;;
-            esac
-
-        fi
-
-        if [[ "$matches" == true ]]; then
-            echo "$record" >> "$temp_file"
-        fi
-
-    done < "$data_file"
-
-    # ==========================================
-    # 11. Apply ORDER BY
-    # ==========================================
-
-    if [[ ${#order_indexes[@]} -gt 0 ]]; then
-
-        local -a sort_arguments=()
-
-        sort_arguments=(-s -t ':')
-
-        # Add sort keys in reverse order.
-        # Stable sorting preserves the priority of earlier columns.
-
-        for ((i=${#order_indexes[@]}-1; i>=0; i--)); do
-
-            local sort_field=$((order_indexes[$i] + 1))
-            local sort_options=""
-
-            if [[ "${col_types[${order_indexes[$i]}]}" == "INT" ]]; then
-                sort_options="n"
-            fi
-
-            if [[ "${order_directions[$i]}" == "DESC" ]]; then
-                sort_options="${sort_options}r"
-            fi
-
-            sort_arguments+=("-k${sort_field},${sort_field}${sort_options}")
-
-        done
-
-        sort "${sort_arguments[@]}" "$temp_file" -o "$temp_file"
-
-    fi
-
-    # ==========================================
-    # 12. Display query results
-    # ==========================================
-
-    echo
-    echo "========== QUERY RESULTS =========="
-
-    for requested_column in "${requested_columns[@]}"; do
-        printf "%-20s" "$requested_column"
-    done
-
-    echo
-    echo "------------------------------------------------------------"
-
-    local row_count=0
-
-    while IFS= read -r record || [[ -n "$record" ]]; do
-
-        [[ -z "$record" ]] && continue
-
-        local -a fields=()
-
-        IFS=: read -r -a fields <<< "${record}__SQL_END__"
-
-        fields[$((${#fields[@]} - 1))]="${fields[$((${#fields[@]} - 1))]%__SQL_END__}"
-
-        for i in "${selected_indexes[@]}"; do
-            printf "%-20s" "${fields[$i]}"
-        done
-
-        echo
-
-        ((row_count++))
-
-    done < "$temp_file"
-
-    echo "------------------------------------------------------------"
-    echo "Total records: $row_count"
-
-    rm -f "$temp_file"
-
+_trim() {
+	local s="$1"
+	s="${s#"${s%%[![:space:]]*}"}"
+	s="${s%"${s##*[![:space:]]}"}"
+	printf '%s' "$s"
 }
 
+_select_error() {
+	echo "Syntax error: $1"
+	return 1
+}
+
+execute_select_query() {
+	local US=$'\037'
+
+	# ---------- 0. database must be selected ----------
+	if [[ -z "$db_path" || ! -d "$db_path" ]]; then
+		echo "No database is selected or database does not exist."
+		return 1
+	fi
+
+	# ---------- 1. split the statement into its clauses ----------
+	local cmd
+	cmd=$(_trim "$(tr -s '[:space:]' ' ' <<< "$command")")
+	cmd+=" "    # trailing space so every " keyword " pattern matches
+
+	[[ $cmd == "select "* ]] || { _select_error "statement must start with SELECT"; return 1; }
+	local rest=${cmd#select }
+
+	[[ $rest == *" from "* ]] || { _select_error "missing column list or FROM clause"; return 1; }
+	local cols_part after
+	cols_part=$(_trim "${rest%% from *}")
+	after=${rest#* from }
+
+	local order_part="" has_order="false"
+	if [[ $after == *" order by "* ]]; then
+		has_order="true"
+		order_part=$(_trim "${after#* order by }")
+		after=${after%% order by *}
+	fi
+
+	local where_part="" has_where="false" table
+	if [[ $after == *" where "* ]]; then
+		has_where="true"
+		where_part=$(_trim "${after#* where }")
+		table=$(_trim "${after%% where *}")
+	else
+		table=$(_trim "$after")
+	fi
+
+	[[ -n "$cols_part" ]] || { _select_error "no columns specified"; return 1; }
+	[[ $table =~ ^[a-z_][a-z0-9_]*$ ]] || { _select_error "invalid or missing table name '$table'"; return 1; }
+	[[ $has_where == "true" && -z "$where_part" ]] && { _select_error "WHERE has no condition"; return 1; }
+	[[ $has_order == "true" && -z "$order_part" ]] && { _select_error "ORDER BY has no column"; return 1; }
+
+	# ---------- 2. check table + load metadata ----------
+	local data_file="$db_path/$table"
+	local meta_file="$db_path/${table}_metadata"
+
+	[[ -f "$data_file" && -f "$meta_file" ]] || { echo "Table '$table' does not exist."; return 1; }
+
+	local -a col_names=()
+	local -A col_idx=() col_num=()
+	local name dtype
+	while IFS=: read -r name _ dtype _; do
+		[[ -z "$name" ]] && continue
+		name=${name,,}
+		col_names+=("$name")
+		col_idx[$name]=${#col_names[@]}
+		if [[ ${dtype,,} == @(int*|float*|double*|decimal*|number*) ]]; then
+			col_num[$name]="n"
+		else
+			col_num[$name]="s"
+		fi
+	done < "$meta_file"
+
+	# ---------- 3. SELECT list ----------
+	local -a sel_names=() sel_idx=()
+	if [[ $cols_part == "*" ]]; then
+		sel_names=("${col_names[@]}")
+	else
+		local c
+		IFS=',' read -ra parts <<< "$cols_part"
+		for c in "${parts[@]}"; do
+			c=$(_trim "$c")
+			[[ -z "$c" ]] && { _select_error "empty column name in SELECT list"; return 1; }
+			[[ $c == "*" ]] && { _select_error "'*' cannot be combined with other columns"; return 1; }
+			[[ $c =~ ^[a-z_][a-z0-9_]*$ ]] || { _select_error "invalid column name '$c'"; return 1; }
+			[[ -n "${col_idx[$c]}" ]] || { echo "Column '$c' does not exist in table '$table'."; return 1; }
+			sel_names+=("$c")
+		done
+	fi
+	for c in "${sel_names[@]}"; do sel_idx+=("${col_idx[$c]}"); done
+
+	# ---------- 4. WHERE clause ----------
+	local cond_spec=""
+	if [[ $has_where == "true" ]]; then
+		local norm
+		norm=$(sed -E 's/(<>|!=|>=|<=|=|<|>)/ \1 /g' <<< "$where_part")
+		read -ra raw <<< "$norm"
+
+		# re-join quoted strings that contained spaces
+		local -a tk=()
+		local cur="" in_q="" t q
+		for t in "${raw[@]}"; do
+			if [[ -n "$in_q" ]]; then
+				cur+=" $t"
+				[[ $t == *"$in_q" ]] && { tk+=("$cur"); cur=""; in_q=""; }
+			elif [[ $t == [\'\"]* && ( ${#t} -eq 1 || $t != *"${t:0:1}" ) ]]; then
+				in_q=${t:0:1}; cur=$t
+			else
+				tk+=("$t")
+			fi
+		done
+		[[ -n "$in_q" ]] && { _select_error "unterminated string in WHERE"; return 1; }
+
+		local n=${#tk[@]} i=0 conn="" col op val
+		while (( i < n )); do
+			col=${tk[i]}; op=${tk[i+1]}; val=${tk[i+2]}
+			[[ -n "$col" && -n "$op" && -n "$val" ]] || { _select_error "incomplete condition in WHERE"; return 1; }
+			[[ -n "${col_idx[$col]}" ]] || { echo "Column '$col' does not exist in table '$table'."; return 1; }
+			[[ $op == @(=|!=|"<>"|"<"|">"|"<="|">=") ]] || { _select_error "invalid operator '$op'"; return 1; }
+			[[ $val == @(and|or) || $val == @(=|!=|"<>"|"<"|">"|"<="|">=") ]] && { _select_error "missing value after '$op'"; return 1; }
+
+			val=${val#[\'\"]}; val=${val%[\'\"]}
+			if [[ ${col_num[$col]} == "n" && ! $val =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; then
+				echo "Type error: column '$col' is numeric but got '$val'."
+				return 1
+			fi
+
+			cond_spec+="${col_idx[$col]}${US}${op}${US}${val}${US}${col_num[$col]}${US}${conn}"$'\n'
+			i=$((i+3))
+
+			if (( i < n )); then
+				conn=${tk[i]}
+				[[ $conn == "and" || $conn == "or" ]] || { _select_error "expected AND/OR, found '$conn'"; return 1; }
+				i=$((i+1))
+				(( i < n )) || { _select_error "dangling '$conn' at end of WHERE"; return 1; }
+			fi
+		done
+		cond_spec=${cond_spec%$'\n'}
+	fi
+
+	# ---------- 5. ORDER BY clause ----------
+	local -a sort_args=()
+	if [[ $has_order == "true" ]]; then
+		local p w flags
+		IFS=',' read -ra oparts <<< "$order_part"
+		for p in "${oparts[@]}"; do
+			read -ra w <<< "$p"
+			(( ${#w[@]} >= 1 && ${#w[@]} <= 2 )) || { _select_error "invalid ORDER BY item '$(_trim "$p")'"; return 1; }
+			[[ -n "${col_idx[${w[0]}]}" ]] || { echo "Column '${w[0]}' does not exist in table '$table'."; return 1; }
+			flags=""
+			[[ ${col_num[${w[0]}]} == "n" ]] && flags+="n" || flags+="f"
+			case "${w[1]}" in
+				""|asc) ;;
+				desc) flags+="r" ;;
+				*) _select_error "expected ASC or DESC, found '${w[1]}'"; return 1 ;;
+			esac
+			sort_args+=("-k${col_idx[${w[0]}]},${col_idx[${w[0]}]}${flags}")
+		done
+	fi
+
+	# ---------- 6. execute: filter -> sort -> project ----------
+	local header
+	header=$(printf '%s | ' "${sel_names[@]}")
+	header=${header% | }
+
+	export COND_SPEC="$cond_spec"
+
+	awk -F"$DELIM" '
+	BEGIN {
+		n = split(ENVIRON["COND_SPEC"], c, "\n")
+		for (i = 1; i <= n; i++) {
+			split(c[i], f, "\037")
+			idx[i] = f[1]; op[i] = f[2]; val[i] = f[3]; num[i] = f[4]; conn[i] = f[5]
+		}
+	}
+	function test(i,   a, b) {
+		a = $(idx[i])
+		if (num[i] == "n") { a = a + 0; b = val[i] + 0 }
+		else               { a = tolower(a); b = tolower(val[i]) }
+		if (op[i] == "=")                    return a == b
+		if (op[i] == "!=" || op[i] == "<>")  return a != b
+		if (op[i] == "<")                    return a <  b
+		if (op[i] == ">")                    return a >  b
+		if (op[i] == "<=")                   return a <= b
+		if (op[i] == ">=")                   return a >= b
+		return 0
+	}
+	NF == 0 { next }
+	{
+		if (n == 0) { print; next }
+		total = 0; cur = test(1)
+		for (i = 2; i <= n; i++) {
+			t = test(i)
+			if (conn[i] == "and") cur = (cur && t)
+			else { total = (total || cur); cur = t }
+		}
+		if (total || cur) print
+	}' "$data_file" \
+	| { if (( ${#sort_args[@]} )); then sort -t"$DELIM" "${sort_args[@]}"; else cat; fi; } \
+	| awk -F"$DELIM" -v cols="${sel_idx[*]}" -v hdr="$header" '
+	BEGIN { n = split(cols, c, " "); print hdr; print "----" }
+	{
+		out = ""
+		for (i = 1; i <= n; i++) out = out (i > 1 ? " | " : "") $(c[i])
+		print out
+	}
+	END { printf "(%d row%s)\n", NR, (NR == 1 ? "" : "s") }'
+
+	unset COND_SPEC
+}
