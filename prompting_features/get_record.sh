@@ -1,6 +1,6 @@
 get_record(){
 	declare -i i=1
-
+	
 	# For each row insertion loop over each column
 	while IFS=: read -r col_name col_PK col_datatype col_nullability _ _
 	do

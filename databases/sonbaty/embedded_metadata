@@ -1,0 +1,3 @@
+id:primary_key:int:null::
+name:-:char:not_null::
+dept:-:char:null::

@@ -1,1 +1,3 @@
-emp_id:primary_key:int:NULL::
+emp_id:primary_key:int:null::
+emp_name:-:char:not_null::
+salary:-:int:null::

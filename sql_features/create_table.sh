@@ -115,10 +115,3 @@ echo "Table    : $table_name"
 echo "Columns  : ${#col_names[@]}"
 echo "===================================="
 
-        
-							# create table employees(emp_id int primary_key, emp_name char not_null, salary int);
-
-    
-
-
-

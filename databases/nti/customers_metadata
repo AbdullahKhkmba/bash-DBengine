@@ -1,0 +1,2 @@
+ssid:primary_key:int:null::
+name:-:char:not_null::
